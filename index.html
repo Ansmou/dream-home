@@ -39,15 +39,28 @@
   #galBar,#edBar,#chBar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;
         padding:calc(8px + env(safe-area-inset-top)) 10px 6px;flex:0 0 auto}
   #galScr{overflow-y:auto;padding:4px 12px 26px}
-  .houseCard{display:inline-flex;flex-direction:column;width:min(46vw,180px);margin:6px 5px;
+  /* every home tile is the same size: fixed-height preview, 2-line name, 2-line info, buttons pinned to the bottom */
+  #houseGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:12px;
+        max-width:960px;margin:0 auto}
+  .houseCard{display:flex;flex-direction:column;min-width:0;
         border:3px solid #d9c8b0;border-radius:18px;background:#fffdf8;overflow:hidden;cursor:pointer;
-        box-shadow:0 3px 8px rgba(90,70,50,.12);vertical-align:top}
-  .houseCard:active{transform:scale(.96)}
-  .houseCard .prev{width:100%;aspect-ratio:1.15;background:#fff;border-bottom:2.5px solid #d9c8b0}
-  .houseCard .nm{font-weight:700;font-size:.82rem;color:#5a4a3a;padding:6px 8px 0;line-height:1.15}
-  .houseCard .meta{font-size:.64rem;font-weight:600;color:#a08a6f;padding:2px 8px 7px}
-  .houseCard .del{float:right;border:1.5px solid #d9c8b0;background:#fff;border-radius:8px;
-        font-size:.66rem;font-weight:700;padding:1px 6px;cursor:pointer;color:#b06a5a}
+        box-shadow:0 3px 8px rgba(90,70,50,.12)}
+  .houseCard:active{transform:scale(.98)}
+  .houseCard .prev{width:100%;aspect-ratio:1.15;flex:0 0 auto;background:#fff;border-bottom:2.5px solid #d9c8b0;
+        position:relative;overflow:hidden}   /* the drawing can never stretch its tile */
+  .houseCard .prev>svg{position:absolute;inset:0}
+  .houseCard .nm{font-weight:700;font-size:.86rem;color:#5a4a3a;padding:7px 9px 0;line-height:1.2;
+        height:calc(2.4em + 7px);flex:0 0 auto;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+        overflow:hidden;overflow-wrap:anywhere}
+  .houseCard .meta{font-size:.66rem;font-weight:600;color:#a08a6f;padding:2px 9px 6px;
+        line-height:1.25;height:calc(2.5em + 12px);flex:0 0 auto;overflow:hidden}
+  .houseCard .acts{display:flex;gap:6px;padding:0 8px 8px;margin-top:auto}
+  .houseCard .acts button{flex:1;min-width:0;min-height:48px;border:2px solid #d9c8b0;background:#fff;border-radius:12px;
+        display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.05;
+        font-size:.66rem;font-weight:700;color:#6b5b4a;cursor:pointer;touch-action:manipulation}
+  .houseCard .acts .ic{font-size:1.3rem;line-height:1}
+  .houseCard .acts button:active{background:#f6efe6}
+  .houseCard .acts .del{color:#b06a5a}
   #chGridList{overflow-y:auto;padding:4px 12px 26px}
   .chRow{display:flex;gap:10px;align-items:center;border:2.5px solid #e0c9a0;border-radius:15px;
         padding:9px 10px;margin:7px 0;cursor:pointer;background:#fffdf8}
@@ -126,8 +139,8 @@
   .tplRow{display:flex;gap:7px;overflow-x:auto;padding:4px 2px;scrollbar-width:none}
   .tpl{flex:0 0 auto;width:104px;border:2.5px solid #e0c9a0;border-radius:14px;background:#fff;cursor:pointer;padding:5px}
   .tpl.sel{border-color:#e29b2c;box-shadow:0 0 0 3px rgba(255,182,77,.3)}
-  .tpl svg{width:100%;height:auto;border-radius:9px;background:#f7f1e4}
-  .tpl .nm{font-size:.62rem;font-weight:700;margin-top:3px;line-height:1.1}
+  .tpl svg{width:100%;height:auto;aspect-ratio:1.25;border-radius:9px;background:#f7f1e4}  /* same-size previews */
+  .tpl .nm{font-size:.62rem;font-weight:700;margin-top:3px;line-height:1.1;min-height:2.2em}
   .moodDot{width:30px;height:30px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.25);
         cursor:pointer;display:inline-block;margin:2px}
   .moodDot.sel{outline:2.5px dashed #b76e79;outline-offset:2px}
@@ -159,7 +172,7 @@
       <button class="ibtn" id="newHouseBtn">✨ New house</button>
     </div>
     <div id="galScr2" style="flex:1;min-height:0;overflow-y:auto;padding:4px 12px 26px">
-      <div id="houseGrid" style="font-size:0"></div>
+      <div id="houseGrid"></div>
       <p id="galEmpty" style="text-align:center;color:#a08a6f;font-weight:600;font-size:.85rem;margin-top:26px">
         No homes yet — tap <b>✨ New house</b> to begin!</p>
     </div>
@@ -284,13 +297,34 @@
   <div class="ov" id="newOv">
     <div class="card">
       <h1>✨ New house</h1>
-      <input type="text" id="nhName" maxlength="22" placeholder="Name your home (e.g. Rainbow Villa)">
+      <input type="text" id="nhName" maxlength="22" placeholder="✏️ Name it (e.g. Rainbow Villa)">
       <p style="margin-top:10px"><b>Choose a starting shape</b></p>
       <div class="tplRow" id="nhTpls"></div>
       <p><b>Mood board</b> — pick 3 colours you love 🎨</p>
       <div id="nhMood"></div>
       <button class="abtn" id="nhGo">🏗️ Build it!</button>
       <button class="ibtn" id="newX" style="margin-top:8px">✕</button>
+    </div>
+  </div>
+
+  <!-- delete a home: always asks first, with big buttons -->
+  <div class="ov" id="delOv">
+    <div class="card">
+      <h1>🗑 Delete this home?</h1>
+      <p id="delName" style="font-size:1rem;font-weight:700;overflow-wrap:anywhere"></p>
+      <p>It will be gone for good. Are you sure?</p>
+      <button class="abtn green" id="delKeep" style="min-width:200px;min-height:48px">💚 Keep it</button>
+      <button class="abtn" id="delYes" style="min-width:200px;min-height:48px;margin-top:14px">🗑 Yes, delete</button>
+    </div>
+  </div>
+
+  <!-- rename a home -->
+  <div class="ov" id="rnOv">
+    <div class="card">
+      <h1>✏️ Name your home</h1>
+      <input type="text" id="rnName" maxlength="22" placeholder="e.g. Rainbow Villa">
+      <button class="abtn green" id="rnSave" style="min-width:200px;min-height:48px">✅ Save name</button>
+      <button class="ibtn" id="rnX" style="margin-top:8px;min-height:40px">✕ Cancel</button>
     </div>
   </div>
 
@@ -814,14 +848,27 @@ const S={profile:'A',houses:[],cur:null,curRoom:null,sel:null,tab:'plan',snap:tr
          chDone:{},view:null};
 function key(){return 'dreamHome_'+S.profile;}
 function save(){
+  const payload=JSON.stringify({houses:S.houses,badges:S.badges,chDone:S.chDone,tutSeen:S.tutSeen});
   try{
-    localStorage.setItem(key(),JSON.stringify({houses:S.houses,badges:S.badges,chDone:S.chDone,tutSeen:S.tutSeen}));
+    try{localStorage.setItem(key(),payload);}
+    catch(e){
+      /* storage full? give up the safety copy (never the real designs) and try once more */
+      localStorage.removeItem(key()+'_backup_v1');
+      localStorage.setItem(key(),payload);
+    }
     $('savePill').textContent='💾 saved '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
   }catch(e){$('savePill').textContent='⚠️ save failed';}
 }
 function load(){
-  try{const d=JSON.parse(localStorage.getItem(key()));
-    if(d){S.houses=d.houses||[];S.badges=d.badges||{};S.chDone=d.chDone||{};S.tutSeen=!!d.tutSeen;}}catch(e){}
+  try{
+    const raw=localStorage.getItem(key());
+    if(raw){
+      /* safety net: the first time this version runs, keep an untouched copy of the saved designs */
+      try{if(raw.length<1500000&&localStorage.getItem(key()+'_backup_v1')===null)localStorage.setItem(key()+'_backup_v1',raw);}catch(e){}
+      const d=JSON.parse(raw);
+      if(d){S.houses=d.houses||[];S.badges=d.badges||{};S.chDone=d.chDone||{};S.tutSeen=!!d.tutSeen;}
+    }
+  }catch(e){}
 }
 function autosave(){if(S.cur){commit();save();}}
 /* history */
@@ -871,28 +918,60 @@ function renderGallery(){
   S.houses.forEach(h=>{
     const d=document.createElement('div');
     d.className='houseCard';
-    d.innerHTML=`<div class="prev"></div><div class="nm">${escapeH(h.name)} <button class="del">🗑</button></div>
-      <div class="meta">${h.rooms.length} rooms · ${countItems(h)} items${h.makeover?' · 🧹 makeover':''}</div>`;
+    const nm=escapeH(h.name||'My Dream Home');
+    d.innerHTML=`<div class="prev"></div><div class="nm">${nm}</div>
+      <div class="meta">${h.rooms.length} rooms · ${countItems(h)} items${h.makeover?'<br>🧹 makeover':''}</div>
+      <div class="acts"><button class="rn" aria-label="Rename ${nm}"><span class="ic">✏️</span>Rename</button><button class="del" aria-label="Delete ${nm}"><span class="ic">🗑</span>Delete</button></div>`;
     const prev=d.querySelector('.prev');
     prev.appendChild(planThumb(h));
     d.addEventListener('click',e=>{
-      if(e.target.classList.contains('del')){
-        e.stopPropagation();
-        if(confirmDelete(h,d))return;
-      }
+      const b=e.target.closest('button');
+      /* the buttons never open the home — they only ever rename or ask before deleting */
+      if(b&&b.classList.contains('del')){e.stopPropagation();askDelete(h);return;}
+      if(b&&b.classList.contains('rn')){e.stopPropagation();askRename(h);return;}
       openHouse(h.id);
     });
     g.appendChild(d);
   });
 }
 function escapeH(s){return String(s).replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));}
-function confirmDelete(h,d){
-  if(d.dataset.arm==='1'){
-    S.houses=S.houses.filter(x=>x.id!==h.id);save();sDel();renderGallery();return true;
-  }
-  d.dataset.arm='1';d.querySelector('.del').textContent='sure?';
-  setTimeout(()=>{d.dataset.arm='';if(d.querySelector('.del'))d.querySelector('.del').textContent='🗑';},1600);
-  return false;
+/* delete: bin → "are you sure?" box → only the big "Yes, delete" button removes anything */
+let delTarget=null;
+function askDelete(h){
+  delTarget=h;                       /* the exact home that was tapped (not looked up by id) */
+  $('delName').textContent='“'+(h.name||'My Dream Home')+'”';
+  sTap();$('delOv').classList.add('show');
+}
+$('delKeep').addEventListener('click',()=>{sTap();delTarget=null;$('delOv').classList.remove('show');});
+$('delYes').addEventListener('click',()=>{
+  const h=delTarget;delTarget=null;$('delOv').classList.remove('show');
+  if(!h||!S.houses.includes(h))return;
+  S.houses=S.houses.filter(x=>x!==h);save();sDel();renderGallery();toast('🗑 Home deleted');
+});
+/* rename: kids can name (or re-name) any home from its tile */
+let rnTarget=null;
+function askRename(h){
+  rnTarget=h;                        /* the exact home that was tapped (not looked up by id) */
+  $('rnName').value=h.name||'';
+  sTap();$('rnOv').classList.add('show');
+  setTimeout(()=>{const i=$('rnName');i.focus();i.select();},50);
+}
+function doRename(){
+  const h=rnTarget;
+  const nm=$('rnName').value.trim();
+  $('rnOv').classList.remove('show');rnTarget=null;
+  if(!h||!nm||!S.houses.includes(h))return;   /* empty name → keep the old one */
+  h.name=nm;save();sPop();renderGallery();
+}
+$('rnSave').addEventListener('click',()=>{sTap();doRename();});
+$('rnX').addEventListener('click',()=>{sTap();rnTarget=null;$('rnOv').classList.remove('show');});
+$('rnName').addEventListener('keydown',e=>{if(e.key==='Enter')doRename();});
+/* new homes: if no name is typed, number them so they aren't all "My Dream Home" */
+function freshName(base){
+  const have=new Set(S.houses.map(h=>h.name));
+  if(!have.has(base))return base;
+  for(let i=2;i<500;i++){if(!have.has(base+' '+i))return base+' '+i;}
+  return base;
 }
 function countItems(h){return h.rooms.reduce((a,r)=>a+r.items.length,0);}
 function planThumb(h,forPhoto){
@@ -950,7 +1029,7 @@ $('newHouseBtn').addEventListener('click',()=>{
 $('newX').addEventListener('click',()=>{sTap();$('newOv').classList.remove('show');});
 $('nhGo').addEventListener('click',()=>{
   sTap();
-  const h=newHouse($('nhName').value.trim()||'My Dream Home',nhPick.tpl,nhPick.mood);
+  const h=newHouse($('nhName').value.trim()||freshName('My Dream Home'),nhPick.tpl,nhPick.mood);
   S.houses.unshift(h);
   S.mode='free';S.challenge=null;
   save();sFan();
