@@ -376,6 +376,19 @@ button,[role="button"],a{touch-action:manipulation}
          font-weight:700;color:#5a4a3a;font-size:.88rem;text-align:center;box-shadow:0 8px 20px rgba(60,45,30,.3);max-width:86%}
   .photoFrame{position:absolute;inset:0;z-index:50;background:#f9f3e9;display:none;flex-direction:column}
   .photoFrame.show{display:flex}
+  /* back up / move homes (for grown-ups) */
+  #bkFoot{text-align:center;margin:26px 0 0}
+  #bkFoot .ibtn{white-space:normal;line-height:1.25;max-width:320px}
+  #bkOv [hidden]{display:none!important}
+  #bkOv .card{max-width:440px}
+  #bkOv .abtn{min-width:230px;max-width:100%;white-space:normal;line-height:1.25;padding:10px 18px}
+  #bkOv .bkNote{font-size:.78rem;color:#7a6a58}
+  #bkMsg{min-height:1.2em;font-weight:700;font-size:.82rem;line-height:1.4;overflow-wrap:anywhere}
+  #bkMsg.ok{color:#2f6b2a}#bkMsg.warn{color:#8a5a12}#bkMsg.bad{color:#a52d2d}
+  .bkBox{border:2.5px dashed #d9c8b0;border-radius:14px;padding:9px 10px 11px;margin:9px 0;background:#fffaf0;text-align:left}
+  .bkBox b{display:block;font-size:.9rem;color:#5a4a3a}
+  .bkList{margin:5px 0 4px;padding-left:20px;font-size:.8rem;font-weight:600;color:#6b5b4a;overflow-wrap:anywhere}
+  .bkSkip{font-size:.76rem;color:#8a5a12;font-weight:600;margin:2px 0 0}
 </style>
 <!-- LM-FIXES:START -->
 <style id="lm-fixes">
@@ -385,7 +398,8 @@ button,[role="button"],a{touch-action:manipulation}
 .pill{font-size:.85rem}
 .abtn,.card button{min-height:48px}
 .card .x{min-width:44px;min-height:44px}
-.houseCard .meta{font-size:.7rem}
+.houseCard .meta{font-size:.75rem}
+.houseCard .acts button{font-size:.75rem}
 </style>
 <!-- LM-FIXES:END -->
 </head>
@@ -406,6 +420,7 @@ button,[role="button"],a{touch-action:manipulation}
       <div id="houseGrid"></div>
       <p id="galEmpty" style="text-align:center;color:#a08a6f;font-weight:600;font-size:.85rem;margin-top:26px">
         No homes yet — tap <b>✨ New house</b> to begin!</p>
+      <div id="bkFoot"><button class="ibtn" id="bkOpen" type="button">📦 For grown-ups: back up or move homes</button></div>
     </div>
   </div>
 
@@ -556,6 +571,24 @@ button,[role="button"],a{touch-action:manipulation}
       <input type="text" id="rnName" maxlength="22" placeholder="e.g. Rainbow Villa">
       <button class="abtn green" id="rnSave" style="min-width:200px;min-height:48px">✅ Save name</button>
       <button class="ibtn" id="rnX" style="margin-top:8px;min-height:40px">✕ Cancel</button>
+    </div>
+  </div>
+
+  <!-- back up / move homes (grown-ups). "Save a copy" only READS. "Bring homes in" only ADDS: nothing already here is changed or removed. -->
+  <div class="ov" id="bkOv">
+    <div class="card" role="dialog" aria-modal="true" aria-labelledby="bkTitle">
+      <h1 id="bkTitle">📦 Back up or move homes</h1>
+      <div id="bkMain">
+        <p>For grown-ups. Homes are kept on <b>this device</b> only. Save a copy to keep them safe, or to see them on another device.</p>
+        <button class="abtn green" id="bkSave" type="button">💾 Save a copy of the homes</button>
+        <button class="abtn green" id="bkShare" type="button" hidden>📤 Send a copy…</button>
+        <button class="abtn" id="bkPick" type="button">📂 Bring homes in from a copy</button>
+        <input type="file" id="bkFile" accept=".json,application/json" hidden>
+        <p class="bkNote">Saving a copy never changes anything. Bringing homes in only <b>adds</b> new homes: nothing already here is replaced or removed.</p>
+      </div>
+      <div id="bkPrev" hidden></div>
+      <p id="bkMsg" role="status" aria-live="polite"></p>
+      <button class="ibtn" id="bkX" type="button" style="margin:8px auto 0;display:flex">✕ Close</button>
     </div>
   </div>
 
@@ -2145,6 +2178,232 @@ addEventListener('keydown',e=>{
   if(k==='delete'||k==='backspace'){const it=selIt();if(it){$('inDel').click();}}
   if(k==='r'){const it=selIt();if(it)$('inRot').click();}
 });
+
+/* ================= back up / move homes (for grown-ups) =================
+   SAVE A COPY only reads. BRING HOMES IN only adds: nothing already on this device is changed or removed,
+   a safety copy of the current save is kept first, every incoming home is checked before it is added,
+   and if the browser cannot keep the result, everything is put back exactly as it was. */
+(function(){
+  const FMT='dream-home-designer',MAXBYTES=8*1024*1024;
+  const isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+  const isNum=v=>typeof v==='number'&&isFinite(v);
+  const isStr=v=>typeof v==='string';
+  const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+  const HEX=/^#[0-9a-fA-F]{3,8}$/,SIDES={n:1,s:1,e:1,w:1};
+  const FBY=new Map(FURN.map(f=>[f.id,f]));
+  const CHIDS=new Set(CHALLENGES.map(c=>c.id));
+  let incoming=null;
+  const who=p=>p==='B'?'👧 Player 2':'🧒 Player 1';
+  const say=(t,k)=>{const m=$('bkMsg');m.textContent=t||'';m.className=k||'';};
+  const plural=(n,a,b)=>n+' '+(n===1?a:b);
+  const pick=(o,keys)=>{const r={};keys.forEach(k=>{r[k]=o[k];});return r;};
+
+  function showMain(){$('bkMain').hidden=false;$('bkPrev').hidden=true;$('bkPrev').textContent='';incoming=null;}
+  function openBk(){sTap();say('');showMain();$('bkOv').classList.add('show');setTimeout(()=>$('bkSave').focus(),50);}
+  function closeBk(){$('bkOv').classList.remove('show');incoming=null;try{$('bkOpen').focus();}catch(e){}}
+
+  /* ---- save a copy (read-only) ---- */
+  function playerData(p){
+    if(p===S.profile)return {houses:S.houses,badges:S.badges,chDone:S.chDone};
+    try{
+      const raw=localStorage.getItem('dreamHome_'+p);if(!raw)return null;
+      const d=JSON.parse(raw);
+      return d&&Array.isArray(d.houses)?{houses:d.houses,badges:isObj(d.badges)?d.badges:{},chDone:isObj(d.chDone)?d.chDone:{}}:null;
+    }catch(e){return null;}
+  }
+  function buildCopy(){
+    const players={};let n=0;
+    ['A','B'].forEach(p=>{
+      const d=playerData(p);
+      if(d&&(d.houses.length||Object.keys(d.badges).length||Object.keys(d.chDone).length)){
+        players[p]={houses:d.houses,badges:d.badges,chDone:d.chDone};n+=d.houses.length;
+      }
+    });
+    return {n,text:JSON.stringify({app:FMT,format:1,savedAt:new Date().toISOString(),
+      note:'Homes from Dream Home Designer. Open the game, tap "For grown-ups: back up or move homes" under My Dream Homes, then "Bring homes in from a copy" and choose this file.',
+      players},null,1)};
+  }
+  const stamp=()=>new Date().toISOString().slice(0,10);
+  const fname=()=>'dream-homes-'+stamp()+'.json';
+  function download(text){
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+    a.download=fname();document.body.appendChild(a);a.click();
+    setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);
+  }
+  $('bkSave').addEventListener('click',()=>{
+    sTap();
+    try{
+      const c=buildCopy();
+      if(!c.n){say('There are no homes on this device to copy yet.','warn');return;}
+      download(c.text);
+      say('✅ Saved a copy of '+plural(c.n,'home','homes')+' ('+Math.max(1,Math.round(c.text.length/1024))+' KB). Find the file in your Downloads (or Files) folder and keep it somewhere safe.','ok');
+    }catch(e){say('Sorry, this browser would not let me make the file.','bad');}
+  });
+  const canShare=(()=>{try{return !!(navigator.share&&navigator.canShare&&navigator.canShare({files:[new File(['{}'],'x.json',{type:'application/json'})]}));}catch(e){return false;}})();
+  if(canShare)$('bkShare').hidden=false;
+  $('bkShare').addEventListener('click',()=>{
+    sTap();
+    let c;
+    try{c=buildCopy();}catch(e){say('Sorry, this browser would not let me make the file.','bad');return;}
+    if(!c.n){say('There are no homes on this device to copy yet.','warn');return;}
+    navigator.share({files:[new File([c.text],fname(),{type:'application/json'})],title:'My Dream Home designs'})
+      .then(()=>say('✅ Copy sent.','ok'))
+      .catch(e=>{if(e&&e.name==='AbortError')return;say('Could not send it from here. Try “Save a copy” instead.','warn');});
+  });
+
+  /* ---- is an incoming home safe to add? (returns a short reason when it is not) ---- */
+  function whyNot(h){
+    if(!isObj(h))return 'not a home';
+    if(!isStr(h.id)||!h.id||h.id.length>64)return 'no id';
+    if(h.name!=null&&!isStr(h.name))return 'bad name';
+    if(!Array.isArray(h.rooms)||!h.rooms.length||h.rooms.length>60)return 'no rooms';
+    let items=0;
+    for(const r of h.rooms){
+      if(!isObj(r)||!isStr(r.id)||!isStr(r.type))return 'bad room';
+      if(![r.x,r.y,r.w,r.h].every(isNum)||r.w<=0||r.h<=0||r.w>60||r.h>60||Math.abs(r.x)>300||Math.abs(r.y)>300)return 'bad room size';
+      if(!isStr(r.wall)||!HEX.test(r.wall))return 'bad colour';
+      if(!isStr(r.floor)||!has(FLOORS,r.floor)||!isStr(r.paper)||!has(PAPERS,r.paper))return 'unknown floor or wallpaper';
+      if(!Array.isArray(r.doors)||!Array.isArray(r.wins)||!Array.isArray(r.items))return 'bad room';
+      for(const d of r.doors.concat(r.wins))if(!isObj(d)||!has(SIDES,d.side)||!isNum(d.off))return 'bad door or window';
+      for(const it of r.items){
+        if(!isObj(it)||!isStr(it.iid)||!isStr(it.f))return 'bad item';
+        const F=FBY.get(it.f);if(!F)return 'unknown furniture';
+        if(!Number.isInteger(it.v)||it.v<0||it.v>=F.vars.length)return 'bad item style';
+        if(![it.x,it.y,it.r,it.s,it.z].every(isNum)||Math.abs(it.x)>9999||Math.abs(it.y)>9999||it.s<=0||it.s>20)return 'bad item';
+        if(it.c!=null&&(!isStr(it.c)||!HEX.test(it.c)))return 'bad item colour';
+        items++;
+      }
+    }
+    return items>3000?'too big':'';
+  }
+  const cleanName=n=>String(n==null||n===''?'My Dream Home':n).replace(/[\u0000-\u001f\u007f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,40)||'My Dream Home';
+
+  /* ---- read a copy: own file format, the hub's "save a copy" file, or a single raw save ---- */
+  function parseCopy(text){
+    let j;try{j=JSON.parse(text);}catch(e){return {err:'That file could not be read. It does not look like a Dream Home copy.'};}
+    const src={};
+    const take=(p,d)=>{if(isObj(d)&&Array.isArray(d.houses))src[p]={houses:d.houses,badges:isObj(d.badges)?d.badges:{},chDone:isObj(d.chDone)?d.chDone:{}};};
+    if(isObj(j)&&j.app===FMT&&isObj(j.players)){take('A',j.players.A);take('B',j.players.B);}
+    else if(isObj(j)&&j.app==='Little Machines'&&isObj(j.data)){
+      ['A','B'].forEach(p=>{const raw=j.data['dreamHome_'+p];if(isStr(raw)){try{take(p,JSON.parse(raw));}catch(e){}}});
+    }else if(isObj(j)&&Array.isArray(j.houses))take('A',j);
+    const out={};
+    Object.keys(src).forEach(p=>{
+      const ok=[];let bad=0;
+      src[p].houses.slice(0,500).forEach(h=>{
+        let why=whyNot(h);
+        if(!why){
+          try{
+            if(JSON.stringify(h).length>600000)why='too big';
+            else{const c=JSON.parse(JSON.stringify(h));c.name=cleanName(c.name);planThumb(c);countItems(c);ok.push(c);}
+          }catch(e){why='cannot be drawn';}
+        }
+        if(why)bad++;
+      });
+      const badges={},chDone={};
+      ['arch','budget','color','decor','reno','star'].forEach(k=>{if(src[p].badges[k]===true)badges[k]=true;});   /* only the game's real badges */
+      Object.keys(src[p].chDone).slice(0,60).forEach(k=>{
+        const v=src[p].chDone[k];
+        if(CHIDS.has(k)&&isObj(v)&&Number.isInteger(v.stars)&&v.stars>=0&&v.stars<=3)chDone[k]={stars:v.stars};
+      });
+      if(ok.length||bad||Object.keys(badges).length||Object.keys(chDone).length)out[p]={ok,bad,badges,chDone};
+    });
+    return Object.keys(out).length?{out}:{err:'That file does not have any Dream Home homes in it.'};
+  }
+
+  /* ---- show what is in the copy, one button per player ---- */
+  function showPrev(out){
+    incoming=out;
+    const box=$('bkPrev');box.textContent='';
+    const add=(tag,txt,cls,parent)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.textContent=txt;(parent||box).appendChild(e);return e;};
+    add('p','This copy has:');
+    Object.keys(out).forEach(p=>{
+      const o=out[p],d=document.createElement('div');d.className='bkBox';box.appendChild(d);
+      add('b',who(p)+' — '+plural(o.ok.length,'home','homes'),'',d);
+      if(o.ok.length){
+        const ul=document.createElement('ul');ul.className='bkList';d.appendChild(ul);
+        o.ok.slice(0,6).forEach(x=>add('li',x.name,'',ul));
+        if(o.ok.length>6)add('li','…and '+(o.ok.length-6)+' more','',ul);
+      }
+      if(o.bad)add('div','⚠️ '+plural(o.bad,'home in the file could not be used and will be skipped.','homes in the file could not be used and will be skipped.'),'bkSkip',d);
+      if(o.ok.length||Object.keys(o.badges).length||Object.keys(o.chDone).length){
+        const b=add('button','➕ Add to '+who(S.profile)+' (this player)','abtn green',d);
+        b.type='button';b.addEventListener('click',()=>{sTap();addHomes(p);});
+      }
+    });
+    add('p','Nothing already here is changed or removed. To add to the other player, close this box, switch player with 👤, then come back.','bkNote');
+    const back=add('button','← Choose a different file','ibtn');back.type='button';back.style.cssText='margin:6px auto 0;display:flex';
+    back.addEventListener('click',()=>{sTap();showMain();say('');});
+    $('bkMain').hidden=true;box.hidden=false;
+  }
+
+  /* ---- bring homes in: ADD ONLY ---- */
+  function addHomes(p){
+    const o=incoming&&incoming[p];if(!o)return;
+    const oldH=S.houses,oldB=S.badges,oldC=S.chDone;
+    const seen=new Set(oldH.map(h=>JSON.stringify(h)));
+    const ids=new Set(oldH.map(h=>h.id)),names=new Set(oldH.map(h=>h.name));
+    const adds=[];let dup=0;
+    o.ok.forEach(h=>{
+      if(seen.has(JSON.stringify(h))){dup++;return;}              /* exactly the same home is already here */
+      const c=JSON.parse(JSON.stringify(h));
+      if(ids.has(c.id)){let k=0,nid;do{nid='h'+Date.now()+'b'+(++k)+Math.floor(R()*999);}while(ids.has(nid));c.id=nid;}
+      ids.add(c.id);
+      let nm=c.name,i=2;while(names.has(nm)&&i<500){nm=c.name+' '+i;i++;}
+      c.name=nm;names.add(nm);adds.push(c);
+    });
+    const addB=Object.keys(o.badges).filter(k=>!has(oldB,k)),addC=Object.keys(o.chDone).filter(k=>!has(oldC,k));
+    if(!adds.length&&!addB.length&&!addC.length){showMain();say('Nothing new to add: those homes are already here.','ok');return;}
+    /* 1. keep one safety copy of what is saved right now */
+    let raw=null;try{raw=localStorage.getItem(key());}catch(e){}
+    if(raw!==null){
+      try{localStorage.setItem(key()+'_before_bringin',raw);}
+      catch(e){say('There is not enough room on this device to make a safety copy first, so nothing was changed.','bad');return;}
+    }
+    /* 2. add, save, then check the browser really kept it exactly */
+    S.houses=oldH.concat(adds);
+    S.badges=Object.assign({},pick(o.badges,addB),oldB);
+    S.chDone=Object.assign({},pick(o.chDone,addC),oldC);
+    save();
+    let kept=false;
+    try{kept=localStorage.getItem(key())===JSON.stringify({houses:S.houses,badges:S.badges,chDone:S.chDone,tutSeen:S.tutSeen});}catch(e){}
+    if(!kept){
+      S.houses=oldH;S.badges=oldB;S.chDone=oldC;
+      try{if(raw!==null&&localStorage.getItem(key())!==raw)localStorage.setItem(key(),raw);}catch(e){}
+      showMain();say('The browser could not keep the new homes, so nothing was changed. Everything is exactly as it was.','bad');return;
+    }
+    renderGallery();showMain();
+    const parts=[];
+    if(adds.length)parts.push('added '+plural(adds.length,'home','homes'));
+    if(addB.length||addC.length)parts.push('added '+plural(addB.length+addC.length,'badge or star','badges and stars'));
+    if(dup)parts.push(plural(dup,'home was','homes were')+' already here');
+    say('✅ Done: '+parts.join(', ')+'.','ok');
+    toast('✅ Homes added');
+  }
+
+  /* ---- wire up ---- */
+  $('bkOpen').addEventListener('click',openBk);
+  $('bkX').addEventListener('click',()=>{sTap();closeBk();});
+  $('bkOv').addEventListener('click',e=>{if(e.target===$('bkOv'))closeBk();});
+  $('bkOv').addEventListener('keydown',e=>{if(e.key==='Escape')closeBk();});
+  $('bkPick').addEventListener('click',()=>{sTap();say('');$('bkFile').click();});
+  $('bkFile').addEventListener('change',e=>{
+    const inp=e.target,f=inp.files&&inp.files[0];
+    if(!f)return;
+    if(f.size>MAXBYTES){inp.value='';say('That file is too big to be a Dream Home copy.','bad');return;}
+    const rd=new FileReader();
+    rd.onerror=()=>{inp.value='';say('That file could not be opened.','bad');};
+    rd.onload=()=>{
+      inp.value='';
+      const r=parseCopy(String(rd.result||''));
+      if(r.err){say(r.err,'bad');return;}
+      say('');showPrev(r.out);
+    };
+    rd.readAsText(f);
+  });
+  window.__dhBackup={buildCopy,parseCopy,whyNot,addHomes,showPrev,get incoming(){return incoming;}};
+})();
 
 /* ================= init ================= */
 load();
